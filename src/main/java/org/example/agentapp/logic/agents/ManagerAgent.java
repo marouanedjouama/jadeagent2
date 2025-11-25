@@ -20,10 +20,10 @@ public class ManagerAgent extends Agent {
     protected void setup() {
         System.out.println(getLocalName() + " ready.");
 
-        // Enable communication from GUI via O2A
+        // enable communication from gui via o2a
         setEnabledO2ACommunication(true, 0);
 
-        // Behaviour to process incoming commands from GUI
+        // behavior to process incoming commands from gui
         addBehaviour(new jade.core.behaviours.TickerBehaviour(this, 200) {
             public void onTick() {
                 Object obj;
@@ -35,7 +35,7 @@ public class ManagerAgent extends Agent {
             }
         });
 
-        // Behaviour to process incoming ACL messages
+        // behavior to process incoming acl messages
         addBehaviour(new CyclicBehaviour(this) {
             @Override
             public void action() {
@@ -53,7 +53,7 @@ public class ManagerAgent extends Agent {
                     return;
                 }
 
-                // Handle move requests specially
+                // handle move requests specially
                 if (content.startsWith("MOVE-REQUEST;")) {
                     String[] p = content.split(";", 2);
                     if (p.length >= 2) {
@@ -72,7 +72,7 @@ public class ManagerAgent extends Agent {
     private void handleCommand(AgentCommand cmd) {
         try {
             switch (cmd) {
-                case CreateCommand c -> handleCreateAgent(c.name, c.container);
+                case CreateCommand c -> handleCreateAgent(c.name, c.container, c.getAgentType(), c.getServices());
                 case DeleteCommand d -> handleDeleteAgent(d.name, d.container);
                 case MoveCommand m -> handleMoveAgent(m.name, m.targetContainer);
                 case CreateContainerCommand cc -> handleCreateContainer(cc.name);
@@ -87,6 +87,23 @@ public class ManagerAgent extends Agent {
 
     private void handleCreateAgent(String name, String container) {
         try {
+            // this is the old signature - default to regular with no services
+            handleCreateAgent(name, container, AgentType.REGULAR, List.of());
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void handleCreateAgent(String name, String container, AgentType agentType) {
+        try {
+            handleCreateAgent(name, container, agentType, List.of());
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void handleCreateAgent(String name, String container, AgentType agentType, List<String> services) {
+        try {
 
             // get container controller by name
             ContainerController cc = Helper.getContainer(container);
@@ -95,18 +112,38 @@ public class ManagerAgent extends Agent {
                 return;
             }
 
-            // Prevent duplicate agent creation
+            // prevent duplicate agent creation
             if (Helper.agentExists(name)) {
                 Helper.showNotification("Agent '" + name + "' already exists.");
                 return;
             }
 
-            String className = WorkerAgent.class.getCanonicalName();
-            AgentController ac = cc.createNewAgent(name, className, new Object[]{});
-            ac.start();
-            Helper.registerAgent(container, name);
+            // determine class name and arguments based on agent type
+            String className;
+            Object[] args;
+            
+            switch (agentType) {
+                case PROVIDER:
+                    className = ServiceProviderAgent.class.getCanonicalName();
+                    // pass services as arguments to serviceprovideragent
+                    args = services.toArray();
+                    break;
+                case CONSUMER:
+                    className = ConsumerAgent.class.getCanonicalName();
+                    args = new Object[]{};
+                    break;
+                case REGULAR:
+                default:
+                    className = WorkerAgent.class.getCanonicalName();
+                    args = new Object[]{};
+                    break;
+            }
 
-            System.out.println("Created agent '" + name + "' in " + container);
+            AgentController ac = cc.createNewAgent(name, className, args);
+            ac.start();
+            Helper.registerAgent(container, name, agentType);
+
+            System.out.println("Created agent '" + name + "' (" + agentType + ") in " + container);
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -161,27 +198,27 @@ public class ManagerAgent extends Agent {
         String to = cmd.getToAgent();
         String content = cmd.getMessage();
 
-        // Check target exists
+        // check target exists
         List<String> agents = Helper.getAllAgents();
         if (!agents.contains(to)) {
             String err = "Delivery failed. Target agent '" + to + "' not found.";
             System.out.println(err);
-            // Notify sender's GUI about failure (so sender sees a message)
+            // notify sender's gui about failure (so sender sees a message)
             Helper.notifyMessageReceived(from, err);
             return;
         }
 
-        // Build ACL message and set the sender as the original agent name
+        // build acl message and set the sender as the original agent name
         ACLMessage msg = new ACLMessage(ACLMessage.INFORM);
         msg.addReceiver(new AID(to, AID.ISLOCALNAME));
 
-        // Set the sender AID so recipient sees the original sender
+        // set the sender aid so recipient sees the original sender
         msg.setSender(new AID(from, AID.ISLOCALNAME));
         msg.setContent(content);
 
         send(msg);
 
-        //show outgoing confirmation in sender UI
+        // show outgoing confirmation in sender ui
         Helper.notifyMessageReceived(from, "To " + to + ": " + content);
     }
 

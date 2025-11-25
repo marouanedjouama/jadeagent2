@@ -16,41 +16,39 @@ public class MainApp {
     public final static String managerAgentName = "manager";
 
     public static void main(String[] args) throws Exception {
-        // Start JADE
+        // fire up the jade runtime
         Runtime rt = Runtime.instance();
 
-        // create main container
+        // set up the main container
         Profile mainProfile = new ProfileImpl();
-        mainProfile.setParameter(Profile.GUI, "false"); // JADE built-in GUI
+        mainProfile.setParameter(Profile.GUI, "false"); // disable jade's built-in gui
         mainProfile.setParameter(Profile.CONTAINER_NAME, mainContainerName);
         mainContainer = rt.createMainContainer(mainProfile);
 
-        // register
+        // register it in the helper
         Helper.registerContainer(mainContainerName, mainContainer);
 
-        // start ManagerAgent and GuiAgent
+        // start up the manager agent and gui
         AgentController manager = mainContainer.createNewAgent(managerAgentName,
                 ManagerAgent.class.getCanonicalName(), new Object[]{});
         manager.start();
         Helper.registerAgent(mainContainerName, managerAgentName);
 
 
-        // start sniffer agent
-        try {
-            snifferAgent = mainContainer.createNewAgent(
-                    "sniffer",
-                    "jade.tools.sniffer.Sniffer",
-                    new Object[0]
-            );
-            snifferAgent.start();
-
-        } catch (Exception e) {
-            System.err.println("Failed to start sniffer agent: " + e.getMessage());
-            e.printStackTrace();
-        }
+        // start the sniffer agent for debugging
+//        try {
+//            snifferAgent = mainContainer.createNewAgent(
+//                    "sniffer",
+//                    "jade.tools.sniffer.Sniffer",
+//                    new Object[0]
+//            );
+//            snifferAgent.start();
+//
+//        } catch (Exception e) {
+//            System.err.println("Failed to start sniffer agent: " + e.getMessage());
+//            e.printStackTrace();
+//        }
 
         AgentGUI.launch(AgentGUI.class, args);
     }
-
-
 }

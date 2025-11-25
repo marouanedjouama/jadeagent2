@@ -12,6 +12,8 @@ import jade.core.ProfileImpl;
 
 import java.util.function.Consumer;
 
+import org.example.agentapp.logic.agents.AgentType;
+
 public class Helper {
     private static final Map<String, ContainerController> containers = new ConcurrentHashMap<>();
     private static final Map<String, Set<String>> containerAgents = new ConcurrentHashMap<>(); // containerName -> set of local agent names
@@ -20,6 +22,7 @@ public class Helper {
     private static Consumer<String> notificationCallback = null; // global (not per container or agent) notification callback
     private static final Runtime runtime = Runtime.instance();
     private static final Map<String, String> agentColors = new ConcurrentHashMap<>(); // agentName -> color
+    private static final Map<String, AgentType> agentTypes = new ConcurrentHashMap<>(); // agentName -> AgentType
     private static final Random random = new Random();
 
     private static final String[] COLOR_PALETTE = {
@@ -55,14 +58,14 @@ public class Helper {
 
     public static void registerContainer(String name, ContainerController controller) {
         containers.put(name, controller);
-        containerAgents.putIfAbsent(name, new CopyOnWriteArraySet<>()); // TODO what is CopyOnWriteArraySet
+        containerAgents.putIfAbsent(name, new CopyOnWriteArraySet<>()); // todo: what is copyonwritearrayset
     }
 
     public static void unregisterContainer(String name) {
         try {
             ContainerController cc = containers.remove(name);
             if (cc != null) {
-                // Kill all agents in this container
+                // kill all agents in this container
                 Set<String> agents = containerAgents.getOrDefault(name, Set.of());
                 for (String agent : agents) {
                     try {
@@ -81,10 +84,15 @@ public class Helper {
 
     // agent management
     public static void registerAgent(String containerName, String agentName) {
+        registerAgent(containerName, agentName, AgentType.REGULAR);
+    }
+
+    public static void registerAgent(String containerName, String agentName, AgentType agentType) {
         containerAgents.putIfAbsent(containerName, new CopyOnWriteArraySet<>());
         containerAgents.get(containerName).add(agentName);
         agentToContainer.put(agentName, containerName);
-        // Assign a random color to the agent if not already assigned
+        agentTypes.put(agentName, agentType);
+        // assign a random color to the agent if not already assigned
         agentColors.putIfAbsent(agentName, COLOR_PALETTE[random.nextInt(COLOR_PALETTE.length)]);
     }
 
@@ -95,11 +103,14 @@ public class Helper {
             if (set != null) set.remove(agentName);
         }
         agentColors.remove(agentName);
+        agentTypes.remove(agentName);
     }
 
     public static void moveAgent(String agentName, String targetContainer) {
+        // preserve agent type when moving
+        AgentType agentType = agentTypes.getOrDefault(agentName, AgentType.REGULAR);
         unregisterAgent(agentName);
-        registerAgent(targetContainer, agentName);
+        registerAgent(targetContainer, agentName, agentType);
     }
 
     public static List<String> getAllAgents() {
@@ -112,6 +123,10 @@ public class Helper {
 
     public static String getContainerOfAgent(String agentName) {
         return agentToContainer.get(agentName);
+    }
+
+    public static AgentType getAgentType(String agentName) {
+        return agentTypes.getOrDefault(agentName, AgentType.REGULAR);
     }
 
     // color management

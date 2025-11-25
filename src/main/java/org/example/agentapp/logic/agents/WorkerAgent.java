@@ -12,9 +12,9 @@ public class WorkerAgent extends Agent {
     protected void setup() {
         System.out.println(getLocalName() + " started.");
 
-        setEnabledO2ACommunication(true, 0);
+        // setEnabledO2ACommunication(true, 0);
 
-        // Behaviour to process incoming ACL messages
+        // behavior to process incoming acl messages
         addBehaviour(new CyclicBehaviour(this) {
             @Override
             public void action() {
@@ -32,7 +32,7 @@ public class WorkerAgent extends Agent {
                     return;
                 }
 
-                // Handle move requests specially
+                // handle move requests specially
                 if (content.startsWith("MOVE-REQUEST;")) {
                     String[] p = content.split(";", 2);
                     if (p.length >= 2) {
@@ -51,7 +51,7 @@ public class WorkerAgent extends Agent {
 
     @Override
     protected void takeDown() {
-        // Unregister GUI listener on agent shutdown
+        // unregister gui listener on agent shutdown
         Helper.unregisterMessageListener(getLocalName());
         super.takeDown();
     }

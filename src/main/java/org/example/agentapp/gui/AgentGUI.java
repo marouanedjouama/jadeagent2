@@ -13,6 +13,7 @@ import javafx.scene.text.TextFlow;
 import javafx.stage.Stage;
 import jade.wrapper.AgentController;
 import org.example.agentapp.logic.commands.*;
+import org.example.agentapp.logic.agents.AgentType;
 
 import java.util.*;
 
@@ -24,6 +25,8 @@ public class AgentGUI extends Application {
 
     @Override
     public void start(Stage stage) {
+
+        // set up the container section
         containerList.getItems().addAll(Helper.getAllContainerNames());
         containerList.getSelectionModel().selectFirst();
         containerList.setPrefHeight(150);
@@ -35,7 +38,6 @@ public class AgentGUI extends Application {
             "-fx-background-radius: 5;"
         );
 
-        // container section
         Label containerLabel = new Label("📦 Containers");
         containerLabel.setStyle("-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #2c3e50;");
 
@@ -48,7 +50,7 @@ public class AgentGUI extends Application {
         HBox containerControls = new HBox(10, btnCreateContainer, btnDeleteContainer);
         containerControls.setAlignment(javafx.geometry.Pos.CENTER);
 
-        // agent section
+        // set up the agent section
         Label agentLabel = new Label("🤖 Agents");
         agentLabel.setStyle("-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #2c3e50;");
         agentList.setPrefHeight(150);
@@ -85,18 +87,18 @@ public class AgentGUI extends Application {
         stage.setTitle("JADE Agent Manager");
         stage.show();
 
-        // Register notification callback for alerts from agents
+        // register notification callback for alerts from agents
         Helper.setNotificationCallback(msg ->
             Platform.runLater(() -> showAlert(msg))
         );
 
-        // Try to get controller for manager (may not be immediately available)
+        // try to get controller for manager (may not be immediately available)
         try {
             managerAgent = MainApp.mainContainer.getAgent(MainApp.managerAgentName);
         } catch (Exception ignored) {
         }
 
-        // initial refresh
+        // do initial refresh
         Platform.runLater(this::refreshAgentsAndFrames);
     }
 
@@ -115,111 +117,38 @@ public class AgentGUI extends Application {
     }
 
     private void openAgentFrame(String agentName) {
+        // manager agent has no UI frame, only logic
         if (agentName.equals(MainApp.managerAgentName)) {
-            openManagerFrame(agentName);
+            return;
+        }
+        
+        AgentType agentType = Helper.getAgentType(agentName);
+        if (agentType == AgentType.CONSUMER) {
+            openConsumerFrame(agentName);
         } else {
             openWorkerFrame(agentName);
         }
-
-
-    }
-
-    private void openManagerFrame(String agentName) {
-        Stage s = new Stage();
-        s.setTitle("👤 Manager Agent");
-
-        Label lbl = new Label("👤 Manager Agent");
-        lbl.setStyle("-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #2c3e50;");
-
-        Label location = new Label(getAgentLocation(agentName));
-        location.setStyle("-fx-text-fill: #7f8c8d; -fx-font-style: italic;");
-
-        Button btnSend = new Button("✉ Send Message");
-        Button btnBroadcast = new Button("📢 Broadcast");
-        Button btnClear = new Button("🗑 Clear");
-
-        styleButton(btnSend, "#3498db", "#2980b9");
-        styleButton(btnBroadcast, "#9b59b6", "#8e44ad");
-        styleButton(btnClear, "#95a5a6", "#7f8c8d");
-
-        TextFlow messagesFlow = new TextFlow();
-        messagesFlow.setStyle("-fx-background-color: #ffffff;");
-
-        ScrollPane messagesArea = new ScrollPane(messagesFlow);
-        messagesArea.setFitToWidth(true);
-        messagesArea.setPrefHeight(200);
-        messagesArea.setStyle(
-            "-fx-background: #ffffff; " +
-            "-fx-border-color: #bdc3c7; " +
-            "-fx-border-width: 1; " +
-            "-fx-border-radius: 5; " +
-            "-fx-background-radius: 5;"
-        );
-
-        btnSend.setOnAction(e -> onSendMessage(agentName));
-        btnBroadcast.setOnAction(e -> onBroadcast(agentName));
-        btnClear.setOnAction(e -> messagesFlow.getChildren().clear());
-
-        HBox buttons = new HBox(10, btnSend, btnBroadcast, btnClear);
-        buttons.setAlignment(javafx.geometry.Pos.CENTER);
-        buttons.setPadding(new Insets(5, 0, 0, 0));
-
-        Label locationLabel = new Label("📍 Location:");
-        locationLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #34495e;");
-        HBox loc = new HBox(8, locationLabel, location);
-        loc.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
-
-        Label messagesLabel = new Label("💬 Messages:");
-        messagesLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #34495e;");
-
-        VBox v = new VBox(12, lbl, loc, messagesLabel, messagesArea, buttons);
-        v.setPadding(new Insets(15));
-        v.setStyle("-fx-background-color: #ecf0f1;");
-
-        s.setScene(new Scene(v, 400, 330));
-        s.show();
-        agentFrames.put(agentName, s);
-
-        Helper.registerMessageListener(agentName, msg -> Platform.runLater(() -> {
-            // Extract sender name from message format "From <sender>: <content>"
-            String senderName = extractSenderName(msg);
-            String color = Helper.getAgentColor(senderName);
-
-            Text text = new Text(msg + System.lineSeparator());
-            text.setStyle("-fx-font-family: 'Consolas', 'Monaco', monospace; -fx-font-size: 11px; -fx-fill: " + color + ";");
-            messagesFlow.getChildren().add(text);
-
-            // Auto-scroll to bottom
-            messagesArea.setVvalue(1.0);
-        }));
-
-        final Timer t = new Timer(true);
-        t.scheduleAtFixedRate(new TimerTask() {
-            public void run() {
-                Platform.runLater(() -> {
-                    if (!s.isShowing()) {
-                        t.cancel();
-                        agentFrames.remove(agentName);
-                        return;
-                    }
-                    location.setText(getAgentLocation(agentName));
-                });
-            }
-        }, 1000, 1500);
-
-        s.setOnCloseRequest(ev -> {
-            Helper.unregisterMessageListener(agentName);
-            t.cancel();
-            agentFrames.remove(agentName);
-        });
     }
 
     private void openWorkerFrame(String agentName) {
         Stage s = new Stage();
-        s.setTitle("🤖 Agent: " + agentName);
+        AgentType agentType = Helper.getAgentType(agentName);
+        
+        String icon = "🤖";
+        if (agentType == AgentType.PROVIDER) {
+            icon = "🔧";
+        }
+//        else if (agentType == AgentType.CONSUMER) {
+//            icon = "📡";
+//        }
+        
+        s.setTitle(icon + " Agent: " + agentName);
 
-        Label lbl = new Label("🤖 Agent: " + agentName);
+        Label lbl = new Label(icon + " Agent: " + agentName);
         lbl.setStyle("-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #2c3e50;");
+
+        Label typeLabel = new Label("Type: " + agentType);
+        typeLabel.setStyle("-fx-text-fill: #2c3e50; -fx-font-size: 12px;");
 
         Label location = new Label(getAgentLocation(agentName));
         location.setStyle("-fx-text-fill: #7f8c8d; -fx-font-style: italic;");
@@ -278,16 +207,16 @@ public class AgentGUI extends Application {
         Label messagesLabel = new Label("💬 Messages:");
         messagesLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #34495e;");
 
-        VBox v = new VBox(12, lbl, loc, messagesLabel, messagesArea, buttons);
+        VBox v = new VBox(12, lbl, typeLabel, loc, messagesLabel, messagesArea, buttons);
         v.setPadding(new Insets(15));
         v.setStyle("-fx-background-color: #ecf0f1;");
 
-        s.setScene(new Scene(v, 400, 330));
+        s.setScene(new Scene(v, 400, 350));
         s.show();
         agentFrames.put(agentName, s);
 
         Helper.registerMessageListener(agentName, msg -> Platform.runLater(() -> {
-            // Extract sender name from message format "From <sender>: <content>"
+            // extract sender name from message format "from <sender>: <content>"
             String senderName = extractSenderName(msg);
             String color = Helper.getAgentColor(senderName);
 
@@ -295,7 +224,143 @@ public class AgentGUI extends Application {
             text.setStyle("-fx-font-family: 'Consolas', 'Monaco', monospace; -fx-font-size: 11px; -fx-fill: " + color + ";");
             messagesFlow.getChildren().add(text);
 
-            // Auto-scroll to bottom
+            // auto-scroll to bottom
+            messagesArea.setVvalue(1.0);
+        }));
+
+        // periodic location update
+        final Timer t = new Timer(true);
+        t.scheduleAtFixedRate(new TimerTask() {
+            public void run() {
+                Platform.runLater(() -> {
+//                    if (!s.isShowing()) {
+//                        t.cancel();
+//                        agentFrames.remove(agentName);
+//                        return;
+//                    }
+                    location.setText(getAgentLocation(agentName));
+                });
+            }
+        }, 1000, 1500);
+
+        s.setOnCloseRequest(ev -> {
+            Helper.unregisterMessageListener(agentName);
+            t.cancel();
+            agentFrames.remove(agentName);
+        });
+    }
+
+    private void openConsumerFrame(String agentName) {
+        Stage s = new Stage();
+        s.setTitle("📡 Consumer Agent: " + agentName);
+
+        Label lbl = new Label("📡 Consumer Agent: " + agentName);
+        lbl.setStyle("-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #2c3e50;");
+
+        Label typeLabel = new Label("Type: CONSUMER");
+        typeLabel.setStyle("-fx-text-fill: #2c3e50; -fx-font-size: 12px;");
+
+        Label location = new Label(getAgentLocation(agentName));
+        location.setStyle("-fx-text-fill: #7f8c8d; -fx-font-style: italic;");
+
+        // service request buttons
+        Label serviceLabel = new Label("🔧 Request Services:");
+        serviceLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #34495e; -fx-font-size: 13px;");
+        
+        Button btnAskTime = new Button("⏰ Ask Time");
+        Button btnAskBirthday = new Button("🎂 Ask Happy Birthday");
+        Button btnAskAddition = new Button("➕ Ask Addition");
+        
+        styleButton(btnAskTime, "#16a085", "#138d75");
+        styleButton(btnAskBirthday, "#e91e63", "#c2185b");
+        styleButton(btnAskAddition, "#ff9800", "#f57c00");
+
+        btnAskTime.setOnAction(e -> requestService(agentName, "give-time", null));
+        btnAskBirthday.setOnAction(e -> requestService(agentName, "sing-happy-birthday", null));
+        btnAskAddition.setOnAction(e -> {
+            // prompt for two numbers
+            TextInputDialog dlg = new TextInputDialog("5 3");
+            dlg.setHeaderText("Enter two integers separated by space (e.g., 5 3):");
+            Optional<String> result = dlg.showAndWait();
+            result.ifPresent(numbers -> requestService(agentName, "addition", numbers));
+        });
+
+        HBox serviceButtons = new HBox(8, btnAskTime, btnAskBirthday, btnAskAddition);
+        serviceButtons.setAlignment(javafx.geometry.Pos.CENTER);
+
+        // regular agent buttons
+        Button btnDelete = new Button("🗑 Delete Me");
+        Button btnSend = new Button("✉ Send Message");
+        Button btnBroadcast = new Button("📢 Broadcast");
+        Button btnClear = new Button("🧹 Clear");
+
+        styleButton(btnSend, "#3498db", "#2980b9");
+        styleButton(btnBroadcast, "#9b59b6", "#8e44ad");
+        styleButton(btnDelete, "#e74c3c", "#c0392b");
+        styleButton(btnClear, "#95a5a6", "#7f8c8d");
+
+        TextFlow messagesFlow = new TextFlow();
+        messagesFlow.setStyle("-fx-background-color: #ffffff;");
+
+        ScrollPane messagesArea = new ScrollPane(messagesFlow);
+        messagesArea.setFitToWidth(true);
+        messagesArea.setPrefHeight(200);
+        messagesArea.setStyle(
+            "-fx-background: #ffffff; " +
+            "-fx-border-color: #bdc3c7; " +
+            "-fx-border-width: 1; " +
+            "-fx-border-radius: 5; " +
+            "-fx-background-radius: 5;"
+        );
+
+        btnDelete.setOnAction(e -> {
+            String containerName = Helper.getContainerOfAgent(agentName);
+            DeleteCommand c = new DeleteCommand(agentName, containerName);
+            sendCommand(c);
+            closeAgentFrame(agentName);
+            Platform.runLater(() -> {
+                try {
+                    Thread.sleep(200);
+                } catch (InterruptedException ignored) {
+                }
+                refreshAgentsAndFrames();
+            });
+        });
+
+        btnSend.setOnAction(e -> onSendMessage(agentName));
+        btnBroadcast.setOnAction(e -> onBroadcast(agentName));
+        btnClear.setOnAction(e -> messagesFlow.getChildren().clear());
+
+        HBox buttons = new HBox(10, btnSend, btnBroadcast, btnDelete, btnClear);
+        buttons.setAlignment(javafx.geometry.Pos.CENTER);
+        buttons.setPadding(new Insets(5, 0, 0, 0));
+
+        Label locationLabel = new Label("📍 Location:");
+        locationLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #34495e;");
+        HBox loc = new HBox(8, locationLabel, location);
+        loc.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+
+        Label messagesLabel = new Label("💬 Messages:");
+        messagesLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #34495e;");
+
+        VBox v = new VBox(12, lbl, typeLabel, loc, serviceLabel, serviceButtons, messagesLabel, messagesArea, buttons);
+        v.setPadding(new Insets(15));
+        v.setStyle("-fx-background-color: #ecf0f1;");
+
+        s.setScene(new Scene(v, 450, 420));
+        s.show();
+        agentFrames.put(agentName, s);
+
+        Helper.registerMessageListener(agentName, msg -> Platform.runLater(() -> {
+            // extract sender name from message format "from <sender>: <content>"
+            String senderName = extractSenderName(msg);
+            String color = Helper.getAgentColor(senderName);
+
+            Text text = new Text(msg + System.lineSeparator());
+            text.setStyle("-fx-font-family: 'Consolas', 'Monaco', monospace; -fx-font-size: 11px; -fx-fill: " + color + ";");
+            messagesFlow.getChildren().add(text);
+
+            // auto-scroll to bottom
             messagesArea.setVvalue(1.0);
         }));
 
@@ -320,8 +385,24 @@ public class AgentGUI extends Application {
         });
     }
 
+    private void requestService(String consumerAgentName, String serviceType, String data) {
+        try {
+            AgentController consumer = Helper.getContainer(Helper.getContainerOfAgent(consumerAgentName))
+                    .getAgent(consumerAgentName);
+            
+            // import the inner class
+            org.example.agentapp.logic.agents.ConsumerAgent.ServiceRequest req = 
+                new org.example.agentapp.logic.agents.ConsumerAgent.ServiceRequest(serviceType, data);
+            
+            consumer.putO2AObject(req, false);
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            showAlert("Failed to send service request: " + ex.getMessage());
+        }
+    }
+
     private String extractSenderName(String message) {
-        // Expected format: "From <sender>: <content>"
+        // expected format: "from <sender>: <content>"
         if (message != null && message.startsWith("From ")) {
             int colonIndex = message.indexOf(':');
             if (colonIndex > 5) {
@@ -374,23 +455,38 @@ public class AgentGUI extends Application {
 
         containerList.getItems().setAll(Helper.getAllContainerNames());
 
-        // Use Helper registry instead of calling container internals
+        // use helper registry instead of calling container internals
         List<String> agents = Helper.getAllAgents();
         Collections.sort(agents);
-        agentList.getItems().setAll(agents);
+        
+        // format agent names with tags based on type
+        List<String> displayNames = new ArrayList<>();
+        for (String agent : agents) {
+            AgentType type = Helper.getAgentType(agent);
+            String displayName = agent;
+            if (type == AgentType.PROVIDER) {
+                displayName = agent + " [SP]";
+            } else if (type == AgentType.CONSUMER) {
+                displayName = agent + " [C]";
+            }
+            displayNames.add(displayName);
+        }
+        
+        agentList.getItems().setAll(displayNames);
 
-        // Open frames for any agent that doesn't have one
+        // open frames for any agent that doesn't have one
         for (String a : agents) {
             if (!agentFrames.containsKey(a)) openAgentFrame(a);
         }
 
-        // Close frames for agents no longer present
+        // close frames for agents no longer present
         var toClose = agentFrames.keySet().stream().filter(k -> !agents.contains(k)).toList();
         toClose.forEach(this::closeAgentFrame);
     }
 
     // button handlers
     private void onCreate() {
+        // step 1: get agent name
         TextInputDialog nameDialog = new TextInputDialog("agent");
         nameDialog.setHeaderText("Enter Agent Name:");
         Optional<String> nameResult = nameDialog.showAndWait();
@@ -403,6 +499,95 @@ public class AgentGUI extends Application {
             return;
         }
 
+        // step 2: select agent type and services
+        Dialog<Map<String, Object>> typeDialog = new Dialog<>();
+        typeDialog.setTitle("Select Agent Type");
+        typeDialog.setHeaderText("Choose the type of agent to create:");
+
+        CheckBox consumerCheckBox = new CheckBox("Consumer Agent");
+        Label separatorLabel = new Label("─── OR ───");
+        separatorLabel.setStyle("-fx-text-fill: #7f8c8d; -fx-font-style: italic;");
+        
+        Label serviceProviderLabel = new Label("Service Provider with services:");
+        serviceProviderLabel.setStyle("-fx-font-weight: bold;");
+        
+        CheckBox timeServiceCheckBox = new CheckBox("Provide Time Service");
+        CheckBox birthdayServiceCheckBox = new CheckBox("Provide Happy Birthday Service");
+        CheckBox additionServiceCheckBox = new CheckBox("Provide Addition Service");
+
+        // ensure consumer and provider options are mutually exclusive
+        consumerCheckBox.setOnAction(e -> {
+            if (consumerCheckBox.isSelected()) {
+                timeServiceCheckBox.setSelected(false);
+                birthdayServiceCheckBox.setSelected(false);
+                additionServiceCheckBox.setSelected(false);
+            }
+        });
+        
+        javafx.event.EventHandler<javafx.event.ActionEvent> serviceHandler = e -> {
+            if (timeServiceCheckBox.isSelected() || birthdayServiceCheckBox.isSelected() || additionServiceCheckBox.isSelected()) {
+                consumerCheckBox.setSelected(false);
+            }
+        };
+        
+        timeServiceCheckBox.setOnAction(serviceHandler);
+        birthdayServiceCheckBox.setOnAction(serviceHandler);
+        additionServiceCheckBox.setOnAction(serviceHandler);
+
+        VBox typeBox = new VBox(10, 
+            consumerCheckBox, 
+            separatorLabel,
+            serviceProviderLabel,
+            timeServiceCheckBox, 
+            birthdayServiceCheckBox, 
+            additionServiceCheckBox);
+        typeBox.setPadding(new Insets(10));
+        typeDialog.getDialogPane().setContent(typeBox);
+
+        ButtonType okButton = new ButtonType("OK", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancelButton = new ButtonType("Cancel", ButtonBar.ButtonData.CANCEL_CLOSE);
+        typeDialog.getDialogPane().getButtonTypes().addAll(okButton, cancelButton);
+
+        typeDialog.setResultConverter(dialogButton -> {
+            if (dialogButton == okButton) {
+                Map<String, Object> result = new HashMap<>();
+                List<String> services = new ArrayList<>();
+                
+                if (timeServiceCheckBox.isSelected()) {
+                    services.add("give-time");
+                }
+                if (birthdayServiceCheckBox.isSelected()) {
+                    services.add("sing-happy-birthday");
+                }
+                if (additionServiceCheckBox.isSelected()) {
+                    services.add("addition");
+                }
+                
+                AgentType agentType;
+                if (consumerCheckBox.isSelected()) {
+                    agentType = AgentType.CONSUMER;
+                } else if (!services.isEmpty()) {
+                    agentType = AgentType.PROVIDER;
+                } else {
+                    agentType = AgentType.REGULAR; // default WorkerAgent
+                }
+                
+                result.put("agentType", agentType);
+                result.put("services", services);
+                return result;
+            }
+            return null;
+        });
+
+        Optional<Map<String, Object>> typeResult = typeDialog.showAndWait();
+        if (typeResult.isEmpty()) return;
+        
+        Map<String, Object> result = typeResult.get();
+        AgentType agentType = (AgentType) result.get("agentType");
+        @SuppressWarnings("unchecked")
+        List<String> services = (List<String>) result.get("services");
+
+        // step 3: select container
         List<String> containerNames = Helper.getAllContainerNames();
         if (containerNames.isEmpty()) {
             showAlert("No containers available. Please create one first.");
@@ -416,14 +601,16 @@ public class AgentGUI extends Application {
         if (containerResult.isEmpty()) return;
         String containerName = containerResult.get();
 
-        // Step 3: create the agent
+        // step 4: create the agent
         CreateCommand cmd = new CreateCommand(agentName, containerName);
+        cmd.setAgentType(agentType);
+        cmd.setServices(services);
         sendCommand(cmd);
 
-        // Step 4: small delay then refresh
+        // step 5: small delay then refresh (increased to avoid race condition with tickerbehaviour)
         Platform.runLater(() -> {
             try {
-                Thread.sleep(200);
+                Thread.sleep(500);
             } catch (InterruptedException ignored) {
             }
             refreshAgentsAndFrames();
@@ -436,15 +623,18 @@ public class AgentGUI extends Application {
             showAlert("Select an agent first.");
             return;
         }
-        if (Objects.equals(selected, MainApp.managerAgentName)) {
+        // remove tags from displayed name
+        String agentName = selected.replaceAll(" \\[.*\\]$", "");
+        
+        if (Objects.equals(agentName, MainApp.managerAgentName)) {
             showAlert("Cannot delete the manager agent.");
             return;
         }
-        String container = Helper.getContainerOfAgent(selected);
-        DeleteCommand c = new DeleteCommand(selected, container);
+        String container = Helper.getContainerOfAgent(agentName);
+        DeleteCommand c = new DeleteCommand(agentName, container);
         sendCommand(c);
         // close frame immediately if opened
-        closeAgentFrame(selected);
+        closeAgentFrame(agentName);
         Platform.runLater(() -> {
             try {
                 Thread.sleep(200);
@@ -455,11 +645,14 @@ public class AgentGUI extends Application {
     }
 
     private void onMove() {
-        String agent = agentList.getSelectionModel().getSelectedItem();
-        if (agent == null) {
+        String selected = agentList.getSelectionModel().getSelectedItem();
+        if (selected == null) {
             showAlert("Select an agent.");
             return;
         }
+        
+        // remove tags from displayed name
+        String agent = selected.replaceAll(" \\[.*\\]$", "");
 
         if (Objects.equals(agent, MainApp.managerAgentName)) {
             showAlert("Cannot move the manager agent.");
@@ -496,7 +689,7 @@ public class AgentGUI extends Application {
             CreateContainerCommand c = new CreateContainerCommand(name.toLowerCase());
             sendCommand(c);
         });
-        // wait briefly for JADE to register container
+        // wait briefly for jade to register container
         new Timer(true).schedule(new TimerTask() {
             @Override
             public void run() {
